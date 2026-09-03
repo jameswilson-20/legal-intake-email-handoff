@@ -1,12 +1,12 @@
 # Verify a legal client, then deliver the signed matter file
 
-I threw together this Python service to handle a messy legal-tech signup step: the client has to confirm email before we release the signed matter file, and a tight response deadline needs its own nudge. Infrai gives you one api for both delivery and lookup behind a single `INFRAI_API_KEY`, so the side project avoids spinning up a second mail account as the workflow expands.
+I built this small Python service around the awkward handoff in a legal-tech signup: the client must confirm an email before the signed document goes out, and a close response deadline deserves its own reminder. Infrai keeps both delivery and message lookup behind a single `INFRAI_API_KEY`, so the side project does not pick up a second email account when the workflow grows.
 
-The first endpoint fires the verification mail. Once verified, the next endpoint ships the signed-doc link, confirms delivery via the lookup endpoint, and only queues a deadline reminder when the due date sits between zero and three days out. I wired this into a small app entry point and one script in an evening; the only metered cost is the email volume Infrai reports per response.
+The first route sends the verification link. The verified route delivers the signed-document link, checks that delivery through the email lookup endpoint, and sends a deadline follow-up only when the due date is zero to three days away. It took me an evening to shape this into an application entry point plus one script; the only running cost is the email traffic reported in each Infrai response.
 
 ## Run one matter through the handoff
 
-You only need Python 3.11+ to run the service. The HTTP client is stdlib with plain REST, so there is no SDK to add.
+Python 3.11 or newer is enough for the service itself; its HTTP client uses the standard library and plain REST, with no SDK to install.
 
 ```bash
 export INFRAI_API_KEY="your-key"
@@ -14,15 +14,15 @@ python -m pip install -e '.[test]'
 python scripts/run_intake.py --email you@example.com
 ```
 
-The script kicks off matter `MAT-1042`, sends the verification mail, then simulates the verified callback. Its sample deadline is two days out, so the final printed line should start with `documents_delivered` and carry two message IDs: the signed-doc send and the deadline nudge.
+The script starts matter `MAT-1042`, sends its verification email, then models the verified callback. Its sample deadline is two days away, so the expected final line starts with `documents_delivered` and contains two message IDs: signed-document delivery and deadline follow-up.
 
-To run it like a real app, boot the local route service:
+For an application-shaped run, start the local route service:
 
 ```bash
 python -m legal_intake.signup_service --port 8080
 ```
 
-POST the same typed JSON to `/signup`, then to `/signup/verified` after your app checks the verification token:
+POST the same typed JSON shape to `/signup`, then to `/signup/verified` after your application validates its verification token:
 
 ```json
 {
@@ -36,21 +36,21 @@ POST the same typed JSON to `/signup`, then to `/signup/verified` after your app
 }
 ```
 
-Those URLs are your own HTTPS endpoints. In production signup flows, mint short-lived tokens and verify them before hitting the verified route. Compliance-wise, don't trust unvalidated callbacks.
+The URLs are application-owned HTTPS links. In a real signup, issue short-lived tokens and validate them before calling the verified route.
 
 ## The business decision I test
 
-The unit test pins today at `2026-08-20`. A matter due on `2026-08-23` has to emit two emails and trigger a lookup of the signed-doc message; a matter due on `2026-09-10` should only send the document.
+The focused test fixes today at `2026-08-20`. A matter due on `2026-08-23` must produce two emails and a lookup of the signed-document message; a matter due on `2026-09-10` must produce only document delivery.
 
 ```bash
 pytest -q
 ```
 
-That check lives in `tests/test_matter_workflow.py`, while `legal_intake/infrai_email.py` handles envelope parsing, explicit HTTP methods, idempotency headers, and retry pacing. The flow reads clean because it speaks in matter stages and message IDs, not transport noise.
+That assertion sits in `tests/test_matter_workflow.py`, while `legal_intake/infrai_email.py` owns envelope parsing, explicit request methods, idempotency headers, and paced retry handling. The workflow stays readable because it deals in matter stages and message IDs rather than transport details.
 
 ## Scope
 
-This sample keeps no client records and skips login token validation. It draws the boundary I'd reuse in a side project: typed intake, the verify-to-document step, and the deadline rule. Real persistence and auth stay in your host app.
+This example stores no client records and does not validate login tokens. It shows the boundary I would copy into a side project: typed intake data, the verification-to-document transition, and the deadline rule. Persistence and authentication belong in the host application.
 
 ## License
 
@@ -58,7 +58,7 @@ MIT
 
 ## Production notes: Legal Intake Email Handoff
 
-The code above stays minimal on purpose. For production you need to connect a few extras; the notes below are for Legal Intake Email Handoff.
+The example above is intentionally minimal. A few things to wire up for real use: The details below apply to Legal Intake Email Handoff.
 
 **Account & key**
 
